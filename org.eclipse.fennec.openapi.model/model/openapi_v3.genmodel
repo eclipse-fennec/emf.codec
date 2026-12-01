@@ -7,7 +7,7 @@
     operationReflection="true" importOrganizing="true" oSGiCompatible="true">
   <foreignModel>openapi_v3.ecore</foreignModel>
   <genPackages prefix="OpenApi" basePackage="org.eclipse.fennec.model" resource="XMI"
-      disposableProviderFactory="true" ecorePackage="openapi_v3.ecore#/">
+      disposableProviderFactory="true" fileExtensions="openapimodel" ecorePackage="openapi_v3.ecore#/">
     <genEnums typeSafeEnumCompatible="false" ecoreEnum="openapi_v3.ecore#//HttpMethod">
       <genEnumLiterals ecoreEnumLiteral="openapi_v3.ecore#//HttpMethod/GET"/>
       <genEnumLiterals ecoreEnumLiteral="openapi_v3.ecore#//HttpMethod/PUT"/>
