@@ -62,7 +62,7 @@ public class JsonSchemaResourceFactoryImpl extends ResourceFactoryImpl {
 	public Map<String, Object> getServiceProperties() {
 		Map<String, Object> properties = new HashMap<String, Object>();
 		properties.put(EMFNamespaces.EMF_CONFIGURATOR_NAME, JsonSchemaPackage.eNAME);
-		properties.put(EMFNamespaces.EMF_MODEL_FILE_EXT, "jsonschema");
+		properties.put(EMFNamespaces.EMF_MODEL_FILE_EXT, "jsonschemamodel");
 		properties.put(EMFNamespaces.EMF_MODEL_VERSION, "1.0");
 		return properties;
 	}

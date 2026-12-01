@@ -2,7 +2,32 @@
 
 This document provides context for continuing codec development across sessions. It captures the goals, current state, and links to detailed architecture documentation.
 
-**Last Updated:** 2026-11-19
+**Last Updated:** 2026-11-30
+
+**Session Summary (2026-11-30, issue334_jsonschema_file_extension_in_model_and_converter) — the `jsonschema` extension clash (#344):**
+
+- `codec.jsonschema.model` and `codec.jsonschema` both claimed the `jsonschema` file extension, so
+  `createResource("x.jsonschema").save(...)` wrote Ecore XMI or a JSON schema depending on bind order.
+  Not an occasional co-installation: `codec.jsonschema/bnd.bnd` has the model on its buildpath, so the
+  two always resolve together. The same pair existed unnoticed for `openapi` (`codec.openapi` +
+  `org.eclipse.fennec.openapi.model`); `oas` is claimed by no converter.
+- Fix: the generated models get their own extensions. `fileExtensions="jsonschemamodel"` /
+  `"openapimodel"` on the genPackage in `model/jsonschema.genmodel` and `model/openapi_v3.genmodel`.
+  **Edit the genmodel, never the `@generated` Java** — the extension string comes from
+  `genPackage.getFileExtension()` in emf.osgi's `EPackageConfigurator.javajet`, and bnd `-generate`
+  rewrites both `…EPackageConfigurator` and `…util.…ResourceFactoryImpl` from it.
+- Not available from here: suppressing the model's resource factory altogether. The fennec codegen
+  emits it unconditionally, whatever `resource=` says (tabular has no `resource=` and still gets one).
+- Guard: `ResourceFactoryExtensionClaimIntegrationTest` in `codec.jsonschema.tests` (58 tests now) and
+  in `codec.openapi.tests` (6). Both runtimes already had the model bundle in `-runbundles`. Negative
+  control: with the model's extension put back to `jsonschema`, only `theModelKeepsItsOwnExtension`
+  fails — the converter still wins by bind order here, because its component waits for
+  `MetadataService`/`CodecValueRegistry` and so registers last. That accident is why the suite stayed
+  green through the whole defect; the disjoint-extension assertion is the part that actually guards.
+- The silent override itself is emf.osgi's: `DefaultResourceFactoryRegistryComponent#addFactory` is a
+  plain `Map.put`, no `service.ranking`, no warning, against its own javadoc ("The better services
+  wins"). Filed as eclipse-fennec/emf.osgi#140, not fixed here. A content type cannot work around it:
+  `ResourceFactoryRegistryImpl.getFactory` resolves protocol → extension → content type.
 
 **Session Summary (2026-11-19, issue#337-bson-5.14) — build tooling and dependency updates (#337-#341):**
 

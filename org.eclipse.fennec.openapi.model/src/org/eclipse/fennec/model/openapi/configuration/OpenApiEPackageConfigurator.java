@@ -80,7 +80,7 @@ public class OpenApiEPackageConfigurator implements EPackageConfigurator {
 		properties.put(EMFNamespaces.EMF_NAME, OpenApiPackage.eNAME);
 		properties.put(EMFNamespaces.EMF_MODEL_NSURI, OpenApiPackage.eNS_URI);
 		properties.put(EMFNamespaces.EMF_MODEL_REGISTRATION, EMFNamespaces.MODEL_REGISTRATION_PROVIDED);
-		properties.put(EMFNamespaces.EMF_MODEL_FILE_EXT, "openapi");
+		properties.put(EMFNamespaces.EMF_MODEL_FILE_EXT, "openapimodel");
 		properties.put(EMFNamespaces.EMF_MODEL_VERSION, "1.0");
 		properties.put(EMFNamespaces.EMF_MODEL_FINGERPRINT, FINGERPRINT);
 		return properties;

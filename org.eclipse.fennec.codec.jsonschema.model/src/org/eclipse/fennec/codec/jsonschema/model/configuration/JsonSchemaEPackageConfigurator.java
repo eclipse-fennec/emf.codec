@@ -77,7 +77,7 @@ public class JsonSchemaEPackageConfigurator implements EPackageConfigurator {
 		properties.put(EMFNamespaces.EMF_NAME, JsonSchemaPackage.eNAME);
 		properties.put(EMFNamespaces.EMF_MODEL_NSURI, JsonSchemaPackage.eNS_URI);
 		properties.put(EMFNamespaces.EMF_MODEL_REGISTRATION, EMFNamespaces.MODEL_REGISTRATION_PROVIDED);
-		properties.put(EMFNamespaces.EMF_MODEL_FILE_EXT, "jsonschema");
+		properties.put(EMFNamespaces.EMF_MODEL_FILE_EXT, "jsonschemamodel");
 		properties.put(EMFNamespaces.EMF_MODEL_VERSION, "1.0");
 		properties.put(EMFNamespaces.EMF_MODEL_FINGERPRINT, FINGERPRINT);
 		return properties;

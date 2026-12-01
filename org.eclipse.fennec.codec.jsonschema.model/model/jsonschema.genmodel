@@ -6,7 +6,8 @@
     importerID="org.eclipse.emf.importer.ecore" complianceLevel="17.0" copyrightFields="false"
     operationReflection="true" importOrganizing="true" oSGiCompatible="true">
   <foreignModel>jsonschema.ecore</foreignModel>
-  <genPackages prefix="JsonSchema" basePackage="org.eclipse.fennec.codec.jsonschema" resource="XMI" disposableProviderFactory="true"
+  <genPackages prefix="JsonSchema" basePackage="org.eclipse.fennec.codec.jsonschema"
+      resource="XMI" disposableProviderFactory="true" fileExtensions="jsonschemamodel"
       ecorePackage="jsonschema.ecore#/">
     <genEnums typeSafeEnumCompatible="false" ecoreEnum="jsonschema.ecore#//SimpleType">
       <genEnumLiterals ecoreEnumLiteral="jsonschema.ecore#//SimpleType/array"/>
