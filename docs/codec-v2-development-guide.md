@@ -2,7 +2,24 @@
 
 This document provides context for continuing codec development across sessions. It captures the goals, current state, and links to detailed architecture documentation.
 
-**Last Updated:** 2026-11-30
+**Last Updated:** 2026-12-03
+
+**Session Summary (2026-12-03, issue-346-allof-single-ref) — `allOf` of a single `$ref` (#346):**
+
+- A property `{allOf: [{$ref: X}]}` (OpenAPI 3.0's way to give a `$ref` a `description` or `nullable`)
+  fell through every branch of `createStructuralFeature` to the "no type information" fallback:
+  `EJavaObject`, no diagnostic. Also as array `items` (`createArrayFeature` recurses into it).
+- Fix: `JsonSchemaToEPackageConverter.unwrapSingleRefAllOf` (public static, like `unwrapNullableUnion`)
+  turns it into the `$ref` with the annotations (`UNION_ANNOTATIONS`, around and in the member);
+  anything else is returned as is. Any other property-level `allOf` without `type` stays `EJavaObject`
+  but now gets a diagnostic `Code.UNTYPED_FEATURE` (location `<Class>/<property>`).
+- OpenAPI: the same shape as a body or as its `items` is linked to the component by `OasLinker`
+  (`OasSchemas.map` no longer turns it into an inline subclass). `OasSchemas` now forwards the
+  converter's `UNTYPED_FEATURE` diagnostics as resource warnings - only that code; forwarding all
+  converter diagnostics would add warnings to many documents and is a separate decision. Inline
+  conversion re-converts the components, so only diagnostics of inline classes are taken from it.
+- Unchanged on purpose: a *definition* `{allOf: [{$ref: X}]}` is still rule 7 (a named subclass of X).
+- Spec 22 §4 updated. Tests: `PropertyAllOfTest` (jsonschema), `OasReadTest$SingleRefAllOf` (openapi).
 
 **Session Summary (2026-11-30, issue334_jsonschema_file_extension_in_model_and_converter) — the `jsonschema` extension clash (#344):**
 

@@ -122,10 +122,10 @@ final class OasLinker {
 		if (schema.getClassifier() != null) {
 			return;
 		}
-		String ref = schema.getRef();
+		String ref = ref(schema);
 		if (ref == null && schema.getItems() != null
 				&& (schema.getType().contains(SimpleType.ARRAY) || schema.getType().isEmpty())) {
-			ref = schema.getItems().getRef(); // an array: its classifier is the item type
+			ref = ref(schema.getItems()); // an array: its classifier is the item type
 		}
 		List<String> pointer = OpenApiReferences.pointer(ref);
 		if (pointer == null || pointer.isEmpty() || !"components".equals(pointer.get(0))) {
@@ -141,6 +141,16 @@ final class OasLinker {
 		} else {
 			schema.setClassifier(classifier);
 		}
+	}
+
+	/** The $ref of a schema, also of an allOf of a single $ref (#346). */
+	private static String ref(Schema schema) {
+		if (schema.getRef() != null) {
+			return schema.getRef();
+		}
+		return schema.getAllOf().size() == 1 && schema.getAllOf().get(0).getRef() != null
+				? OasSchemas.singleRefOfAllOf(schema)
+				: null;
 	}
 
 	/** {@code #/components/<section>/<key>} in the map of that section. */

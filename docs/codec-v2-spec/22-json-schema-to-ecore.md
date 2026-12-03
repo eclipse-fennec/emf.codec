@@ -107,11 +107,17 @@ title), annotation `rootClass=true`.
 | `oneOf` otherwise | containment of an artificial union class (§3 rules 4, 5) |
 | `anyOf` with a `$ref` branch | containment `EReference`, typed after the supertypes are resolved |
 | `anyOf` without `$ref` | `EAttribute` `EJavaObject`, the alternatives as annotation |
+| `allOf` of a single `$ref`, only annotations (`description`, `nullable`, ...) around it and in it | the feature of that `$ref`, with the annotations (#346) - OpenAPI 3.0 cannot give a `$ref` siblings |
+| `allOf` otherwise (no `type`) | `EAttribute` `EJavaObject`, and a diagnostic `UNTYPED_FEATURE` naming `<Class>/<property>` |
 | `const` | the feature of the const's type, annotation `const` |
 | no type information | `EAttribute` `EJavaObject`, annotation `noTypeInfo` |
 
 A reference whose target cannot be resolved gets `EObject` (attributes `EJavaObject`), annotation
 `unresolvedType`, and a diagnostic.
+
+The same single-`$ref` `allOf` as an OpenAPI request or response body, or as its array `items`, has
+the referenced classifier (`OasSchemas`, `OasLinker`), and an `UNTYPED_FEATURE` diagnostic is an
+OpenAPI resource warning. As a definition of its own it is still rule 7 of §3: a named subclass.
 
 ## 5. Scalars
 

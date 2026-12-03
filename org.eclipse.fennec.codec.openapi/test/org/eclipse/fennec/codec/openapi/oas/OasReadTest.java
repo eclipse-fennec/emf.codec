@@ -499,6 +499,98 @@ class OasReadTest {
 	}
 
 	@Nested
+	@DisplayName("allOf of a single $ref (#346)")
+	class SingleRefAllOf {
+
+		private static final String DOC = """
+				openapi: 3.0.3
+				info: { title: T, version: '1' }
+				paths:
+				  /pets:
+				    get:
+				      operationId: getPets
+				      responses:
+				        '200':
+				          description: ok
+				          content:
+				            application/json:
+				              schema:
+				                type: object
+				                properties:
+				                  wrapped: { type: array, items: { allOf: [ { $ref: '#/components/schemas/Pet' } ] } }
+				                  direct: { type: array, items: { $ref: '#/components/schemas/Pet' } }
+				                  single: { allOf: [ { $ref: '#/components/schemas/Pet' } ], nullable: true }
+				        '201':
+				          description: one
+				          content:
+				            application/json:
+				              schema: { allOf: [ { $ref: '#/components/schemas/Pet' } ], description: the pet }
+				        '202':
+				          description: list
+				          content:
+				            application/json:
+				              schema: { type: array, items: { allOf: [ { $ref: '#/components/schemas/Pet' } ] } }
+				        '203':
+				          description: untyped
+				          content:
+				            application/json:
+				              schema:
+				                type: object
+				                properties:
+				                  both: { allOf: [ { $ref: '#/components/schemas/Pet' }, { $ref: '#/components/schemas/Tag' } ] }
+				components:
+				  schemas:
+				    Pet:
+				      type: object
+				      properties:
+				        name: { type: string }
+				    Tag:
+				      type: object
+				      properties:
+				        label: { type: string }
+				""";
+
+		@Test
+		@DisplayName("a property of allOf with a single $ref is typed by the referenced class, also as items")
+		void property() throws IOException {
+			OpenAPI api = parse(DOC, OasVersion.V3_0);
+			EClassifier pet = api.getComponents().getSchemasPackage().getEClassifier("Pet");
+			EClass answer = assertInstanceOf(EClass.class, content(api, "200").getSchema().getClassifier());
+
+			assertSame(pet, answer.getEStructuralFeature("wrapped").getEType());
+			assertTrue(answer.getEStructuralFeature("wrapped").isMany());
+			assertSame(pet, answer.getEStructuralFeature("direct").getEType());
+			assertSame(pet, answer.getEStructuralFeature("single").getEType());
+			assertFalse(answer.getEStructuralFeature("single").isMany());
+		}
+
+		@Test
+		@DisplayName("a body of allOf with a single $ref is the referenced class, also as items")
+		void body() throws IOException {
+			OpenAPI api = parse(DOC, OasVersion.V3_0);
+			EClassifier pet = api.getComponents().getSchemasPackage().getEClassifier("Pet");
+
+			assertSame(pet, content(api, "201").getSchema().getClassifier());
+			assertSame(pet, content(api, "202").getSchema().getClassifier());
+		}
+
+		@Test
+		@DisplayName("another allOf on a property stays untyped and is a warning")
+		void otherReported() throws IOException {
+			Resource resource = resource(DOC, OasVersion.V3_0);
+			EClass answer = (EClass) content((OpenAPI) resource.getContents().get(0), "203").getSchema().getClassifier();
+
+			assertSame(EcorePackage.Literals.EJAVA_OBJECT, answer.getEStructuralFeature("both").getEType());
+			assertEquals(1, resource.getWarnings().size(), resource.getWarnings().toString());
+			assertTrue(resource.getWarnings().get(0).getMessage().contains("both"), resource.getWarnings().toString());
+		}
+
+		private static MediaType content(OpenAPI api, String status) {
+			return api.getPaths().get("/pets").getGet().getResponses().get(status).getContent().get("application/json");
+		}
+	}
+
+	@Nested
 	@DisplayName("versions (#300)")
 	class Versions {
 
