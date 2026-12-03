@@ -32,6 +32,7 @@ import org.eclipse.emf.ecore.EcoreFactory;
 import org.eclipse.emf.ecore.EcorePackage;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.fennec.codec.constants.AnnotationSources;
+import org.eclipse.fennec.codec.jsonschema.v2.converter.JsonSchemaConversionDiagnostic;
 import org.eclipse.fennec.codec.jsonschema.v2.converter.JsonSchemaToEPackageConverter;
 import org.eclipse.fennec.codec.openapi.OpenApiReferences;
 import org.eclipse.fennec.model.oas.Components;
@@ -130,8 +131,12 @@ final class OasSchemas {
 			inline.put(schema, name);
 		}
 
-		EPackage schemas = componentDefs.isEmpty() ? EcoreFactory.eINSTANCE.createEPackage()
-				: new JsonSchemaToEPackageConverter().convertDefinitions(components.getSchemas().map());
+		EPackage schemas = EcoreFactory.eINSTANCE.createEPackage();
+		if (!componentDefs.isEmpty()) {
+			JsonSchemaToEPackageConverter converter = new JsonSchemaToEPackageConverter();
+			schemas = converter.convertDefinitions(components.getSchemas().map());
+			reportUntyped(converter, null, problems);
+		}
 		for (Map.Entry<Schema, String> entry : sameAsComponent.entrySet()) {
 			entry.getKey().setClassifier(OpenApiReferences.classifier(schemas, entry.getValue()));
 		}
@@ -195,6 +200,9 @@ final class OasSchemas {
 		if (unwrapped != json) {
 			return map(schema, unwrapped);
 		}
+		if (isSingleRefAllOf(json)) {
+			return null; // linked by OasLinker (#346)
+		}
 		if (isComplex(json)) {
 			return json;
 		}
@@ -211,6 +219,9 @@ final class OasSchemas {
 				return null;
 			}
 			JsonNode unwrappedItems = JsonSchemaToEPackageConverter.unwrapNullableUnion(items);
+			if (isSingleRefAllOf(unwrappedItems)) {
+				return null; // linked by OasLinker (#346)
+			}
 			if (isComplex(unwrappedItems) || types(unwrappedItems).contains("array") || unwrappedItems.has("items")) {
 				return unwrappedItems;
 			}
@@ -224,6 +235,34 @@ final class OasSchemas {
 		}
 		schema.setClassifier(types.size() > 1 ? EcorePackage.Literals.EJAVA_OBJECT : dataType(type, text(json, "format")));
 		return null;
+	}
+
+	/**
+	 * Reports the properties the converter left untyped although their schema constrains the type
+	 * (#346), of the given definitions only, of all with {@code null}.
+	 */
+	private static void reportUntyped(JsonSchemaToEPackageConverter converter, ObjectNode only, List<String> problems) {
+		for (JsonSchemaConversionDiagnostic diagnostic : converter.getDiagnostics()) {
+			if (diagnostic.getCode() != JsonSchemaConversionDiagnostic.Code.UNTYPED_FEATURE) {
+				continue;
+			}
+			String location = diagnostic.getLocation();
+			int slash = location.indexOf('/'); // <definition>[/<nested class>...]/<property>
+			if (only == null || (slash > 0 && only.has(location.substring(0, slash)))) {
+				problems.add(diagnostic.getMessage());
+			}
+		}
+	}
+
+	/** allOf of a single $ref with annotations at most: that $ref (#346). */
+	private static boolean isSingleRefAllOf(JsonNode json) {
+		return JsonSchemaToEPackageConverter.unwrapSingleRefAllOf(json) != json;
+	}
+
+	/** allOf of a single $ref with annotations at most: its $ref, otherwise {@code null} (#346). */
+	static String singleRefOfAllOf(Schema schema) {
+		JsonNode unwrapped = JsonSchemaToEPackageConverter.unwrapSingleRefAllOf(SchemaJson.write(schema));
+		return unwrapped.has("$ref") ? unwrapped.get("$ref").asString() : null;
 	}
 
 	private static boolean isComplex(JsonNode json) {
@@ -265,7 +304,10 @@ final class OasSchemas {
 		ObjectNode all = MAPPER.createObjectNode();
 		all.setAll(componentDefs);
 		all.setAll(inlineDefs);
-		EPackage converted = new JsonSchemaToEPackageConverter().convertDefinitions(all);
+		JsonSchemaToEPackageConverter converter = new JsonSchemaToEPackageConverter();
+		EPackage converted = converter.convertDefinitions(all);
+		// the components are converted again here, their findings are reported already
+		reportUntyped(converter, inlineDefs, problems);
 		Map<EClassifier, EClassifier> duplicates = new HashMap<>();
 		for (String key : componentDefs.propertyNames()) {
 			EClassifier copy = OpenApiReferences.classifier(converted, key);

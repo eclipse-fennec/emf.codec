@@ -1088,6 +1088,36 @@ public class JsonSchemaToEPackageConverter {
 	}
 
 	/**
+	 * {@code allOf} of a single {@code $ref}, with only annotations around it and in it: the {@code $ref}
+	 * with those annotations. This is how OpenAPI 3.0 gives a reference a description or {@code nullable}
+	 * (a {@code $ref} has no siblings there). Anything else is returned as is (issue #346).
+	 */
+	public static JsonNode unwrapSingleRefAllOf(JsonNode schemaNode) {
+		JsonNode allOf = schemaNode.get("allOf");
+		if (allOf == null || !allOf.isArray() || allOf.size() != 1 || !(allOf.get(0) instanceof ObjectNode member)
+				|| !member.has("$ref")) {
+			return schemaNode;
+		}
+		for (String key : schemaNode.propertyNames()) {
+			if (!key.equals("allOf") && !UNION_ANNOTATIONS.contains(key)) {
+				return schemaNode;
+			}
+		}
+		for (String key : member.propertyNames()) {
+			if (!key.equals("$ref") && !UNION_ANNOTATIONS.contains(key)) {
+				return schemaNode;
+			}
+		}
+		ObjectNode merged = member.deepCopy();
+		for (String key : schemaNode.propertyNames()) {
+			if (!key.equals("allOf")) {
+				merged.set(key, schemaNode.get(key));
+			}
+		}
+		return merged;
+	}
+
+	/**
 	 * Process oneOf - handles two patterns:
 	 * 1. Discriminated union (minProperties/maxProperties = 1)
 	 * 2. Context-specific variants (different schemas for same component)
@@ -2097,6 +2127,16 @@ public class JsonSchemaToEPackageConverter {
 		}
 		else if (propertyNode.has("oneOf")) {
 			feature = createOneOfFeature(propertyNode, name, contextPath);
+		}
+		else if (propertyNode.has("allOf")) {
+			JsonNode unwrapped = unwrapSingleRefAllOf(propertyNode);
+			if (unwrapped != propertyNode) {
+				// allOf of a single $ref: that $ref (issue #346)
+				feature = createStructuralFeature(unwrapped, name, contextPath);
+			} else {
+				// no single classifier: untyped below, but reported (issue #346)
+				diagnostics.add(JsonSchemaConversionDiagnostic.untypedFeature("allOf", contextPath + "/" + name));
+			}
 		}
 
 		// Fallback: a property with no type/$ref/enum/const/anyOf/oneOf accepts any

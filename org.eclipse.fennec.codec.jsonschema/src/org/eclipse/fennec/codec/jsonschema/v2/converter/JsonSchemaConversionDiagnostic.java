@@ -44,6 +44,8 @@ public class JsonSchemaConversionDiagnostic implements Resource.Diagnostic {
 		PARTIAL_SUPPORT,
 		/** A JSON Schema keyword could not be compiled into an OCL invariant */
 		OCL_GENERATION_SKIPPED,
+		/** A property whose schema names a type the mapping cannot express became an untyped feature */
+		UNTYPED_FEATURE,
 		/** General conversion warning */
 		GENERAL_WARNING,
 		/** General conversion error */
@@ -189,6 +191,23 @@ public class JsonSchemaConversionDiagnostic implements Resource.Diagnostic {
 			"Keyword '" + keyword + "' is partially supported: " + detail,
 			location,
 			Code.PARTIAL_SUPPORT
+		);
+	}
+
+	/**
+	 * Creates a diagnostic for a property that became an untyped ({@code EJavaObject}) feature although
+	 * its schema constrains the type.
+	 *
+	 * @param keyword the keyword that constrains the type, e.g. {@code allOf}
+	 * @param location the location of the property ({@code <class>/<property>})
+	 * @return the diagnostic
+	 */
+	public static JsonSchemaConversionDiagnostic untypedFeature(String keyword, String location) {
+		return new JsonSchemaConversionDiagnostic(
+			"Property '" + location + "': this '" + keyword
+					+ "' cannot be mapped to one classifier, the property accepts any value (EJavaObject)",
+			location,
+			Code.UNTYPED_FEATURE
 		);
 	}
 
