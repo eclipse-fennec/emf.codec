@@ -47,7 +47,6 @@
 	org.eclipse.osgitech.rest.servlet.whiteboard;version='[1.2.3,1.2.4)',\
 	org.eclipse.osgitech.rest.sse;version='[1.2.3,1.2.4)',\
 	org.eclipse.parsson.jakarta.json;version='[1.1.5,1.1.6)',\
-	org.objectweb.asm;version='[9.6.0,9.6.1)',\
 	org.osgi.service.jakartars;version='[2.0.0,2.0.1)',\
 	org.eclipse.fennec.codec.rest;version=snapshot,\
 	org.osgi.service.cm;version='[1.6.1,1.6.2)',\
@@ -96,7 +95,8 @@
 	org.glassfish.jersey.media.jersey-media-sse;version='[3.1.12,3.1.13)',\
 	org.osgi.service.servlet;version='[2.0.0,2.0.1)',\
 	javassist;version='[3.33.0,3.33.1)',\
-	org.glassfish.hk2.locator;version='[3.0.6,3.0.7)'
+	org.glassfish.hk2.locator;version='[3.0.6,3.0.7)',\
+	org.objectweb.asm;version='[9.11.1,9.11.2)'
 
 -runrequires: \
 	osgi.identity;filter:='(osgi.identity=org.apache.felix.gogo.shell)',\

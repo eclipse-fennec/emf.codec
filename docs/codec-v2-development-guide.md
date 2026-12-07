@@ -27,8 +27,16 @@ This document provides context for continuing codec development across sessions.
   3.32.0 *did* break things, but elsewhere - it dropped `javassist.tools.{reflect,rmi,web}` from the jar
   **and** from `Export-Package` (they moved to the project's examples), and disabled
   `javassist.runtime.Desc.useContextClassLoader` in favour of `setUseContextClassLoaderLocally()`.
-  No bundle in the local repository imports either package. asm 9.6 → 9.11.1 is the same kind of step and
-  was still left out: nothing depends on it.
+  No bundle in the local repository imports either package.
+- asm 9.6 → 9.11.1 in the same step. It cannot be dropped, only raised: `org.eclipse.osgitech.rest` has
+  a **mandatory** import on `org.objectweb.asm` and `org.objectweb.asm.signature`, range `[9.6,10)` -
+  the only optional asm import in the runtime is commons-compress's. The reason to raise it is the class
+  file ceiling: asm 9.6 knows up to `V22`, 9.11.1 up to `V28`, and `verify` also builds on Java 25.
+  `javac.target: 17` keeps every bundle at major 61 and clear of it today, so this closes a latent gap
+  rather than a live break. No compatibility argument needed: not one public or protected member was
+  removed or resignatured, `org.objectweb.asm.signature` is identical, and the additions are the `V23`-`V28`
+  constants, `LimitExceededException`, `ClassWriter.setComputeLimits`, `ClassReader.readBytes`,
+  `ClassVisitor.setFlags` and three `Attribute` helpers widened to public.
 - Watch out when reading the update report: its "Shadowed by another index" section reports *index*
   shadowing, not the resolution. While javassist blocked the locator it claimed 3.0.6 was in use when the
   SBOM said 3.0.5. The SBOM is the truth.
@@ -50,8 +58,8 @@ This document provides context for continuing codec development across sessions.
 - Verified: `./gradlew build` green; testOSGi rest.tests 13, osgi.tests 65, jsonschema.tests 58,
   openapi.tests 6, all 0 failures; codec.bson 147 unit tests 0 failures. rest.tests is the one that
   matters - it boots the Jakarta REST whiteboard on Jersey 3.1.12 / HK2 3.0.6 for real.
-- Left open, all needing a `-update-policy` exception: asm 9.11.1, `jakarta.validation-api` 3.1.1,
-  `jakarta.annotation-api` 3.0.0 (all owned by the read-only jakartarest library), and
+- Left open, all needing a `-update-policy` exception: `jakarta.validation-api` 3.1.1 and
+  `jakarta.annotation-api` 3.0.0 (both owned by the read-only jakartarest library), and
   `jakarta.ws.rs-api` 4.0.0, which would break osgitech.rest 1.2.3. Everything still in the update
   report's main table is build-time only inside that library and reaches no SBOM.
 
