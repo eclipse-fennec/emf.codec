@@ -19,11 +19,19 @@ This document provides context for continuing codec development across sessions.
   jetty/servlet-api/slf4j entries of #340. Jersey 3.1.3 → 3.1.12 (8 bundles), HK2 3.0.5 → 3.0.6,
   `osgi-resource-locator` 1.0.3 → 1.0.4, `jakarta.inject-api` 2.0.1 → 2.0.1.MR,
   `jakarta.activation-api` 2.1.2 → 2.1.4, `jakarta.xml.bind-api` 4.0.0 → 4.0.5. SODS 1.10.1 → 1.10.3.
-- One shadow does not take: `hk2-locator` stays at 3.0.5 because 3.0.6 imports
-  `javassist.util.proxy [3.30,4)` and only javassist 3.29.2-GA is in the indexes. The resolver falls back
-  by itself. The update report's "Shadowed by another index" section reports *index* shadowing, not the
-  resolution, and so claims 3.0.6 - check the SBOM, not that section. Shadowing javassist 3.33.0-GA would
-  unblock it, and asm 9.6 → 9.11.1 likewise; both are minor steps and were left out.
+- `hk2-locator` needed one more step: 3.0.6 imports `javassist.util.proxy [3.30,4)` and the jakartarest
+  library index only has javassist 3.29.2-GA, so the resolver kept falling back to the 3.0.5 locator
+  while the rest of HK2 moved. Shadowing javassist 3.33.0-GA unblocks it. Checked before taking the
+  minor step: `javassist.util.proxy` has the same classes and the same public API in 3.29.2-GA and
+  3.33.0-GA, and `hk2-locator` is the only javassist consumer in the runtime (no codec code imports it).
+  3.32.0 *did* break things, but elsewhere - it dropped `javassist.tools.{reflect,rmi,web}` from the jar
+  **and** from `Export-Package` (they moved to the project's examples), and disabled
+  `javassist.runtime.Desc.useContextClassLoader` in favour of `setUseContextClassLoaderLocally()`.
+  No bundle in the local repository imports either package. asm 9.6 → 9.11.1 is the same kind of step and
+  was still left out: nothing depends on it.
+- Watch out when reading the update report: its "Shadowed by another index" section reports *index*
+  shadowing, not the resolution. While javassist blocked the locator it claimed 3.0.6 was in use when the
+  SBOM said 3.0.5. The SBOM is the truth.
 - bson 5.14.0 → 5.16.0 is a security fix, not maintenance. Diffing the jars: 5.15.0 is byte-identical to
   5.14.0 in the bson module, and 5.16.0 differs in exactly three classes, all `org.bson.codecs.pojo` -
   CVE-2026-141347 / JAVA-6267, RCE via unvalidated discriminator-driven class loading in POJO decoding
@@ -42,10 +50,10 @@ This document provides context for continuing codec development across sessions.
 - Verified: `./gradlew build` green; testOSGi rest.tests 13, osgi.tests 65, jsonschema.tests 58,
   openapi.tests 6, all 0 failures; codec.bson 147 unit tests 0 failures. rest.tests is the one that
   matters - it boots the Jakarta REST whiteboard on Jersey 3.1.12 / HK2 3.0.6 for real.
-- Left open, all needing a `-update-policy` exception: javassist 3.33.0-GA, asm 9.11.1,
-  `jakarta.validation-api` 3.1.1, `jakarta.annotation-api` 3.0.0 (all owned by the read-only jakartarest
-  library), and `jakarta.ws.rs-api` 4.0.0, which would break osgitech.rest 1.2.3. Everything still in the
-  update report's main table is build-time only inside that library and reaches no SBOM.
+- Left open, all needing a `-update-policy` exception: asm 9.11.1, `jakarta.validation-api` 3.1.1,
+  `jakarta.annotation-api` 3.0.0 (all owned by the read-only jakartarest library), and
+  `jakarta.ws.rs-api` 4.0.0, which would break osgitech.rest 1.2.3. Everything still in the update
+  report's main table is build-time only inside that library and reaches no SBOM.
 
 
 **Session Summary (2026-12-03, issue-346-allof-single-ref) — `allOf` of a single `$ref` (#346):**
