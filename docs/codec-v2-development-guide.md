@@ -2,7 +2,51 @@
 
 This document provides context for continuing codec development across sessions. It captures the goals, current state, and links to detailed architecture documentation.
 
-**Last Updated:** 2026-12-03
+**Last Updated:** 2026-12-07
+
+**Session Summary (2026-12-07, dependency_update) — the codec library index brought up to date:**
+
+- Trigger: emf.util's SBOM run listed 27 stale dependencies attributed to
+  `org.eclipse.fennec.codec.workspace.library`. That index is the resolved `-runbundles` of
+  `required.bndrun` turned into maven coordinates, so whatever this workspace resolves is what every
+  consuming workspace gets.
+- bnd libraries 0.0.10 → 0.0.11-SNAPSHOT. Re-resolving on them alone lifts JUnit 5.14.2 → 5.14.5,
+  `org.osgi.test.*` 1.3.0 → 1.4.0, and EMF 2.46.0/2.43.0 → 2.47.0/2.44.0 from the EMF library snapshot.
+- Most of the stale runtime bundles come from `org.eclipse.osgitech.rest.bnd.library:1.2.3`, which is
+  read-only and *is* the newest release of that library - so bnd's "the change belongs into that library"
+  is a dead end. Raised them instead by listing the newer coordinates in `cnf/central.mvn`: bnd resolves
+  to the highest version of all indexes, so our entry shadows the library's. Same technique as the
+  jetty/servlet-api/slf4j entries of #340. Jersey 3.1.3 → 3.1.12 (8 bundles), HK2 3.0.5 → 3.0.6,
+  `osgi-resource-locator` 1.0.3 → 1.0.4, `jakarta.inject-api` 2.0.1 → 2.0.1.MR,
+  `jakarta.activation-api` 2.1.2 → 2.1.4, `jakarta.xml.bind-api` 4.0.0 → 4.0.5. SODS 1.10.1 → 1.10.3.
+- One shadow does not take: `hk2-locator` stays at 3.0.5 because 3.0.6 imports
+  `javassist.util.proxy [3.30,4)` and only javassist 3.29.2-GA is in the indexes. The resolver falls back
+  by itself. The update report's "Shadowed by another index" section reports *index* shadowing, not the
+  resolution, and so claims 3.0.6 - check the SBOM, not that section. Shadowing javassist 3.33.0-GA would
+  unblock it, and asm 9.6 → 9.11.1 likewise; both are minor steps and were left out.
+- bson 5.14.0 → 5.16.0 is a security fix, not maintenance. Diffing the jars: 5.15.0 is byte-identical to
+  5.14.0 in the bson module, and 5.16.0 differs in exactly three classes, all `org.bson.codecs.pojo` -
+  CVE-2026-141347 / JAVA-6267, RCE via unvalidated discriminator-driven class loading in POJO decoding
+  (`DiscriminatorLookup.lookup(String)` → `lookup(Class<?>, String)` plus an assignability check).
+  No codec code imports `org.bson.codecs.pojo`, so nothing here was exploitable, but the codec *ships*
+  bson to its consumers. Note MongoDB dropped a public method of an exported package in a minor release.
+  Both CI vulnerability scans still said "No vulnerable library": 5.16.0 is from 2026-12-03 and Trivy's
+  database had not caught up.
+- `./gradlew resolve` rewrites `launch.bndrun` and `required.bndrun` but is a **silent no-op for the
+  `*.tests/test.bndrun` files** - verified by putting a bogus `[9.9.9,9.9.10)` range in
+  `rest.tests/test.bndrun` and running `resolve.test --rerun-tasks`: exit 0, file untouched. This is more
+  than the "UP-TO-DATE when only the indexes changed" note of #332. After any index bump, carry the
+  ranges `required.bndrun` resolved to into the four test bndruns by hand, then confirm a non-zero
+  `tests=` in `*/generated/test-reports/testOSGi/TEST-*.xml` - `build.gradle`'s guard only fires when
+  testOSGi actually runs, and it is SKIPPED for most projects.
+- Verified: `./gradlew build` green; testOSGi rest.tests 13, osgi.tests 65, jsonschema.tests 58,
+  openapi.tests 6, all 0 failures; codec.bson 147 unit tests 0 failures. rest.tests is the one that
+  matters - it boots the Jakarta REST whiteboard on Jersey 3.1.12 / HK2 3.0.6 for real.
+- Left open, all needing a `-update-policy` exception: javassist 3.33.0-GA, asm 9.11.1,
+  `jakarta.validation-api` 3.1.1, `jakarta.annotation-api` 3.0.0 (all owned by the read-only jakartarest
+  library), and `jakarta.ws.rs-api` 4.0.0, which would break osgitech.rest 1.2.3. Everything still in the
+  update report's main table is build-time only inside that library and reaches no SBOM.
+
 
 **Session Summary (2026-12-03, issue-346-allof-single-ref) — `allOf` of a single `$ref` (#346):**
 
