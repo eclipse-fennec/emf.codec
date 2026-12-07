@@ -47,11 +47,11 @@ org.snakeyaml:snakeyaml-engine:3.2
 org.slf4j:slf4j-simple:2.0.20
 org.slf4j:slf4j-api:2.0.20
 
-org.mongodb:bson:5.14.0
+org.mongodb:bson:5.16.0
 
-org.eclipse.fennec.bnd:org.eclipse.fennec.bnd.library:0.0.10
-org.eclipse.fennec.bnd:org.eclipse.fennec.jacoco.bnd.library:0.0.10
-org.eclipse.fennec.bnd:org.eclipse.fennec.osgitest.bnd.library:0.0.10
+org.eclipse.fennec.bnd:org.eclipse.fennec.bnd.library:0.0.11-SNAPSHOT
+org.eclipse.fennec.bnd:org.eclipse.fennec.jacoco.bnd.library:0.0.11-SNAPSHOT
+org.eclipse.fennec.bnd:org.eclipse.fennec.osgitest.bnd.library:0.0.11-SNAPSHOT
 org.eclipse.fennec.emf:org.eclipse.fennec.emf.osgi.bnd.library.workspace:1.1.0-SNAPSHOT
 org.eclipse.fennec.models:org.eclipse.fennec.common.models.library:0.1.0-SNAPSHOT
 
@@ -59,7 +59,7 @@ org.eclipse.fennec.models:org.eclipse.fennec.common.models.library:0.1.0-SNAPSHO
 de.siegmar:fastcsv:4.4.1
 
 #Deps needed for ods exporter
-com.github.miachm.sods:SODS:1.10.1
+com.github.miachm.sods:SODS:1.10.3
 
 #Deps needed for xslx exporter
 org.apache.servicemix.bundles:org.apache.servicemix.bundles.poi:5.3.0_1
@@ -71,3 +71,26 @@ org.apache.servicemix.bundles:org.apache.servicemix.bundles.xmlbeans:5.2.0_1
 #Example Model
 org.geckoprojects.emf:org.gecko.emf.osgi.example.model.basic:6.3.1
 org.eclipse.osgi-technology.rest:org.eclipse.osgitech.rest.bnd.library:1.2.3
+
+# The Jakarta REST library index (above) is read-only and 1.2.3 is its latest release, so its
+# Jersey/HK2/Jakarta stack stays at the versions it was built with. bnd resolves to the highest
+# version of all indexes: listing the newer ones here shadows that index, and they reach the
+# codec library index (and so every workspace that uses it). Micro steps only - see the bnd
+# update report. Same technique as the felix.http.jetty/servlet-api/slf4j entries above.
+org.glassfish.jersey.containers:jersey-container-servlet:3.1.12
+org.glassfish.jersey.containers:jersey-container-servlet-core:3.1.12
+org.glassfish.jersey.core:jersey-client:3.1.12
+org.glassfish.jersey.core:jersey-common:3.1.12
+org.glassfish.jersey.core:jersey-server:3.1.12
+org.glassfish.jersey.inject:jersey-hk2:3.1.12
+org.glassfish.jersey.media:jersey-media-jaxb:3.1.12
+org.glassfish.jersey.media:jersey-media-sse:3.1.12
+org.glassfish.hk2:hk2-api:3.0.6
+org.glassfish.hk2:hk2-locator:3.0.6
+org.glassfish.hk2:hk2-utils:3.0.6
+org.glassfish.hk2.external:aopalliance-repackaged:3.0.6
+org.glassfish.hk2:osgi-resource-locator:1.0.4
+jakarta.inject:jakarta.inject-api:2.0.1.MR
+jakarta.activation:jakarta.activation-api:2.1.4
+jakarta.xml.bind:jakarta.xml.bind-api:4.0.5
+
