@@ -94,3 +94,10 @@ jakarta.inject:jakarta.inject-api:2.0.1.MR
 jakarta.activation:jakarta.activation-api:2.1.4
 jakarta.xml.bind:jakarta.xml.bind-api:4.0.5
 
+# hk2-locator 3.0.6 imports javassist.util.proxy [3.30,4); the jakartarest library index only has
+# javassist 3.29.2-GA, which is why the locator alone stayed at 3.0.5. javassist.util.proxy has the
+# same classes and the same public API in 3.29.2-GA and 3.33.0-GA. What 3.32.0 did remove -
+# javassist.tools.{reflect,rmi,web}, and Desc.useContextClassLoader - is in packages no bundle here
+# imports; hk2-locator is the only javassist consumer in the runtime.
+org.javassist:javassist:3.33.0-GA
+
