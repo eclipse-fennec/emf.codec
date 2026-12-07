@@ -101,3 +101,11 @@ jakarta.xml.bind:jakarta.xml.bind-api:4.0.5
 # imports; hk2-locator is the only javassist consumer in the runtime.
 org.javassist:javassist:3.33.0-GA
 
+# asm is a mandatory import of org.eclipse.osgitech.rest (org.objectweb.asm and
+# org.objectweb.asm.signature, range [9.6,10)), so it cannot be dropped - only raised. 9.6 only
+# understands class files up to V22 while the verify workflow also builds on Java 25; javac.target 17
+# keeps us clear of that today, but 9.11.1 (V28) removes the ceiling. Public and protected API is
+# additive between the two: nothing removed, nothing resignatured, and the signature package is
+# identical.
+org.ow2.asm:asm:9.11.1
+
