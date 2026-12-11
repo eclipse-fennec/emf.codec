@@ -102,7 +102,6 @@
 	org.glassfish.jersey.inject.jersey-hk2;version='[3.1.12,3.1.13)',\
 	org.glassfish.jersey.media.jersey-media-jaxb;version='[3.1.12,3.1.13)',\
 	org.glassfish.jersey.media.jersey-media-sse;version='[3.1.12,3.1.13)',\
-	org.osgi.service.servlet;version='[2.0.0,2.0.1)',\
 	javassist;version='[3.33.0,3.33.1)',\
 	org.glassfish.hk2.locator;version='[3.0.6,3.0.7)',\
 	org.objectweb.asm;version='[9.11.1,9.11.2)'

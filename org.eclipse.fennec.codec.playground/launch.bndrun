@@ -65,11 +65,6 @@
 	tools.jackson.core.jackson-core;version='[3.3.0,3.3.1)',\
 	tools.jackson.core.jackson-databind;version='[3.3.0,3.3.1)',\
 	tools.jackson.dataformat.jackson-dataformat-yaml;version='[3.3.0,3.3.1)',\
-	org.eclipse.fennec.m2x.ocl.api;version='[0.1.1,0.1.2)',\
-	org.eclipse.fennec.m2x.ocl.engine;version='[0.1.1,0.1.2)',\
-	org.eclipse.fennec.m2x.ocl.model;version='[0.1.1,0.1.2)',\
-	org.eclipse.fennec.m2x.ocl.parser;version='[0.1.1,0.1.2)',\
-	org.eclipse.fennec.m2x.unit;version='[0.1.1,0.1.2)',\
 	org.apache.felix.scr;version='[2.3.0,2.3.1)',\
 	org.apache.felix.configadmin;version='[1.10.0,1.10.1)',\
 	org.apache.felix.http.jetty;version='[5.2.6,5.2.7)',\
@@ -96,7 +91,12 @@
 	org.osgi.service.servlet;version='[2.0.0,2.0.1)',\
 	javassist;version='[3.33.0,3.33.1)',\
 	org.glassfish.hk2.locator;version='[3.0.6,3.0.7)',\
-	org.objectweb.asm;version='[9.11.1,9.11.2)'
+	org.objectweb.asm;version='[9.11.1,9.11.2)',\
+	org.eclipse.fennec.m2x.ocl.api;version='[0.1.0,0.1.1)',\
+	org.eclipse.fennec.m2x.ocl.engine;version='[0.1.0,0.1.1)',\
+	org.eclipse.fennec.m2x.ocl.model;version='[0.1.0,0.1.1)',\
+	org.eclipse.fennec.m2x.ocl.parser;version='[0.1.0,0.1.1)',\
+	org.eclipse.fennec.m2x.unit;version='[0.1.0,0.1.1)'
 
 -runrequires: \
 	osgi.identity;filter:='(osgi.identity=org.apache.felix.gogo.shell)',\
