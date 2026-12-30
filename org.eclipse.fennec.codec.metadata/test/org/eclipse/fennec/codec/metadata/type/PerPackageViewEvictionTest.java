@@ -59,20 +59,20 @@ class PerPackageViewEvictionTest {
     @Test
     @DisplayName("the view is cached while the package is registered")
     void viewIsCachedWhileRegistered() {
-        TypeDiscriminatorService view = TypeDiscriminatorService.perPackageView(packageMetadata);
+        TypeDiscriminatorService view = TypeDiscriminatorService.perPackageView(packageMetadata, metadataService);
 
-        assertSame(view, TypeDiscriminatorService.perPackageView(packageMetadata),
+        assertSame(view, TypeDiscriminatorService.perPackageView(packageMetadata, metadataService),
                 "the whole point of the cache is that the view is built once");
     }
 
     @Test
     @DisplayName("unregistering the package drops the cached view")
     void unregisteringDropsTheCachedView() {
-        TypeDiscriminatorService view = TypeDiscriminatorService.perPackageView(packageMetadata);
+        TypeDiscriminatorService view = TypeDiscriminatorService.perPackageView(packageMetadata, metadataService);
 
         new TypeDiscriminatorService().unregisterPackage(packageMetadata);
 
-        assertNotSame(view, TypeDiscriminatorService.perPackageView(packageMetadata),
+        assertNotSame(view, TypeDiscriminatorService.perPackageView(packageMetadata, metadataService),
                 "an unregistered package must not stay reachable from a static map");
     }
 
@@ -81,11 +81,11 @@ class PerPackageViewEvictionTest {
     void handlerCallbackDropsTheCachedView() {
         // onPackageUnregistered is what the whiteboard actually calls
         TypeDiscriminatorService service = new TypeDiscriminatorService();
-        TypeDiscriminatorService view = TypeDiscriminatorService.perPackageView(packageMetadata);
+        TypeDiscriminatorService view = TypeDiscriminatorService.perPackageView(packageMetadata, metadataService);
 
         service.onPackageUnregistered(packageMetadata);
 
-        assertNotSame(view, TypeDiscriminatorService.perPackageView(packageMetadata),
+        assertNotSame(view, TypeDiscriminatorService.perPackageView(packageMetadata, metadataService),
                 "the contract that anticipates unregistration has to honour it");
     }
 
