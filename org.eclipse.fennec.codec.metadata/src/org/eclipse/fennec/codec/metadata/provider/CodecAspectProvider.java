@@ -74,6 +74,7 @@ import static org.eclipse.fennec.codec.metadata.provider.CodecAnnotationConstant
 import static org.eclipse.fennec.codec.metadata.provider.CodecAnnotationConstants.KEY_VALUE_WRITER_NAME;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import org.eclipse.emf.common.util.EList;
 import org.eclipse.emf.ecore.EAnnotation;
@@ -106,6 +107,7 @@ import org.eclipse.fennec.codec.metadata.model.codec.TypeStrategy;
 import org.eclipse.fennec.codec.metadata.model.codec.TypeInference;
 import org.eclipse.fennec.codec.metadata.util.AnnotationParseHelper;
 import org.eclipse.fennec.emf.osgi.metadata.MetadataHandler;
+import org.eclipse.fennec.emf.osgi.metadata.MetadataService;
 import org.eclipse.fennec.emf.osgi.model.metadata.AspectEntry;
 import org.eclipse.fennec.emf.osgi.model.metadata.AttributeMetadata;
 import org.eclipse.fennec.emf.osgi.model.metadata.ClassMetadata;
@@ -183,6 +185,12 @@ public class CodecAspectProvider implements MetadataHandler {
      * type check runs against {@code Object}. This method matches on {@link #ASPECT_TYPE_ID}
      * and on the content type.
      * </p>
+     * <p>
+     * Iterates the list as it is. The aspects of published metadata can change at any time
+     * ({@link MetadataService#update(Runnable)}), so outside a handler callback use
+     * {@link #codecAspect(MetadataService, EClass, Class)} or
+     * {@link #codecAspect(MetadataService, EStructuralFeature, Class)} (issue #355).
+     * </p>
      *
      * @param <T> the aspect type
      * @param aspects the aspect entries of a package, class or feature
@@ -196,6 +204,38 @@ public class CodecAspectProvider implements MetadataHandler {
             }
         }
         return null;
+    }
+
+    /**
+     * The codec aspect of a class known to the metadata service, read under the lock of the
+     * service (issue #355).
+     *
+     * @param <T> the aspect type
+     * @param metadataService the metadata service
+     * @param eClass the class
+     * @param type the aspect type to look for
+     * @return the aspect content, or {@code null} if the class is unknown or has none
+     */
+    public static <T> T codecAspect(MetadataService metadataService, EClass eClass, Class<T> type) {
+        return content(metadataService.getClassAspect(eClass, ASPECT_TYPE_ID), type);
+    }
+
+    /**
+     * The codec aspect of a feature known to the metadata service, read under the lock of the
+     * service (issue #355).
+     *
+     * @param <T> the aspect type
+     * @param metadataService the metadata service
+     * @param feature the feature
+     * @param type the aspect type to look for
+     * @return the aspect content, or {@code null} if the feature is unknown or has none
+     */
+    public static <T> T codecAspect(MetadataService metadataService, EStructuralFeature feature, Class<T> type) {
+        return content(metadataService.getFeatureAspect(feature, ASPECT_TYPE_ID), type);
+    }
+
+    private static <T> T content(Optional<AspectEntry> entry, Class<T> type) {
+        return entry.map(AspectEntry::getContent).filter(type::isInstance).map(type::cast).orElse(null);
     }
 
     /**

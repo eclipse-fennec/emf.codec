@@ -15,6 +15,7 @@ package org.eclipse.fennec.codec.metadata.type;
 import static org.eclipse.fennec.codec.metadata.provider.CodecAnnotationConstants.INLINE_MAPPING_SOURCE;
 import static org.eclipse.fennec.codec.metadata.provider.CodecAnnotationConstants.KEY_FALLBACK_ECLASS;
 import static org.eclipse.fennec.codec.metadata.provider.CodecAnnotationConstants.KEY_FALLBACK_STRATEGY;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -28,6 +29,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.eclipse.emf.common.util.EList;
 import org.eclipse.emf.ecore.EAnnotation;
 import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.emf.ecore.EClass;
@@ -39,6 +41,10 @@ import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.fennec.codec.metadata.provider.CodecAspectProvider;
 import org.eclipse.fennec.emf.osgi.metadata.MetadataServices;
 import org.eclipse.fennec.emf.osgi.metadata.MetadataWhiteboard;
+import org.eclipse.fennec.emf.osgi.model.metadata.AspectEntry;
+import org.eclipse.fennec.emf.osgi.model.metadata.ClassMetadata;
+import org.eclipse.fennec.emf.osgi.model.metadata.MetadataFactory;
+import org.eclipse.fennec.emf.osgi.model.metadata.PackageMetadata;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -151,6 +157,34 @@ class ConcurrentPackageRegistrationTest {
         assertThrows(IllegalStateException.class, () -> service.resolve(mapId, "unmapped", uri -> null));
     }
 
+    @Test
+    @DisplayName("the service-wide view can be built while aspects change (#355)")
+    void fromMetadataServiceWhileAspectsChange() throws Exception {
+        PackageMetadata leaf = metadataService.registerPackage(leafPackage).orElseThrow();
+        whileAspectsComeAndGo(leaf, () -> TypeDiscriminatorService.fromMetadataService(metadataService));
+    }
+
+    @Test
+    @DisplayName("the per-load view can be composed while aspects change (#355)")
+    void composedForWhileAspectsChange() throws Exception {
+        PackageMetadata leaf = metadataService.registerPackage(leafPackage).orElseThrow();
+        TypeDiscriminatorService evicting = new TypeDiscriminatorService();
+        whileAspectsComeAndGo(leaf, () -> {
+            evicting.unregisterPackage(leaf);
+            TypeDiscriminatorService.composedFor(metadataService, null);
+        });
+    }
+
+    @Test
+    @DisplayName("the view of a package that is no longer registered is not cached")
+    void viewOfUnregisteredPackageIsNotCached() {
+        PackageMetadata leaf = metadataService.registerPackage(leafPackage).orElseThrow();
+        metadataService.unregisterPackage(leafPackage);
+
+        assertNotSame(TypeDiscriminatorService.perPackageView(leaf, metadataService),
+                TypeDiscriminatorService.perPackageView(leaf, metadataService));
+    }
+
     private static EClass entityOf(EPackage ePackage) {
         return (EClass) ePackage.getEClassifier("Entity");
     }
@@ -185,6 +219,50 @@ class ConcurrentPackageRegistrationTest {
             executor.shutdown();
         }
         churn.get(10, TimeUnit.SECONDS);
+    }
+
+    /**
+     * Runs the reader repeatedly while another thread adds and removes the aspect of another
+     * contributor. The entries in front of the codec aspect keep the reader iterating.
+     */
+    private void whileAspectsComeAndGo(PackageMetadata packageMetadata, Runnable reader) throws Exception {
+        List<EList<AspectEntry>> lists = new ArrayList<>();
+        for (ClassMetadata classMetadata : packageMetadata.getClasses()) {
+            lists.add(classMetadata.getAspects());
+            classMetadata.getFeatures().forEach(feature -> lists.add(feature.getAspects()));
+        }
+        metadataService.update(() -> lists.forEach(list -> {
+            for (int i = 0; i < 200; i++) {
+                list.add(0, foreignEntry());
+            }
+        }));
+        AtomicBoolean stop = new AtomicBoolean();
+        CountDownLatch churning = new CountDownLatch(1);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Future<?> churn = executor.submit(() -> {
+            while (!stop.get()) {
+                metadataService.update(() -> lists.forEach(list -> list.add(0, foreignEntry())));
+                churning.countDown();
+                metadataService.update(() -> lists.forEach(list -> list.remove(0)));
+            }
+        });
+        try {
+            assertTrue(churning.await(10, TimeUnit.SECONDS), "the churn thread must be running");
+            long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1500);
+            while (System.nanoTime() < end) {
+                reader.run();
+            }
+        } finally {
+            stop.set(true);
+            executor.shutdown();
+        }
+        churn.get(10, TimeUnit.SECONDS);
+    }
+
+    private static AspectEntry foreignEntry() {
+        AspectEntry entry = MetadataFactory.eINSTANCE.createAspectEntry();
+        entry.setTypeId("another.contributor");
+        return entry;
     }
 
     private static EPackage buildPackage(String name) {
