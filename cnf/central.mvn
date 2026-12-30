@@ -7,7 +7,7 @@ org.apache.felix:org.apache.felix.configadmin:1.10.0
 org.apache.felix:org.apache.felix.configurator:1.0.18
 org.apache.felix:org.apache.felix.gogo.command:1.1.2
 org.apache.felix:org.apache.felix.gogo.shell:1.1.4
-org.apache.felix:org.apache.felix.http.jetty:5.2.6
+org.apache.felix:org.apache.felix.http.jetty:5.2.8
 org.apache.felix:org.apache.felix.http.servlet-api:6.1.0
 org.apache.felix:org.apache.felix.framework:8.0.0
 org.apache.felix:org.apache.felix.gogo.runtime:1.2.0
@@ -36,10 +36,10 @@ org.osgi:osgi.cmpn:7.0.0
 
 org.apiguardian:apiguardian-api:1.1.2
 
-tools.jackson.core:jackson-core:3.3.0
-tools.jackson.core:jackson-databind:3.3.0
-tools.jackson.dataformat:jackson-dataformat-cbor:3.3.0
-tools.jackson.dataformat:jackson-dataformat-yaml:3.3.0
+tools.jackson.core:jackson-core:3.3.1
+tools.jackson.core:jackson-databind:3.3.1
+tools.jackson.dataformat:jackson-dataformat-cbor:3.3.1
+tools.jackson.dataformat:jackson-dataformat-yaml:3.3.1
 com.fasterxml.jackson.core:jackson-annotations:2.23
 org.snakeyaml:snakeyaml-engine:3.2
 
@@ -59,7 +59,7 @@ org.eclipse.fennec.models:org.eclipse.fennec.common.models.library:0.1.0-SNAPSHO
 de.siegmar:fastcsv:4.4.1
 
 #Deps needed for ods exporter
-com.github.miachm.sods:SODS:1.10.3
+com.github.miachm.sods:SODS:1.10.4
 
 #Deps needed for xslx exporter
 org.apache.servicemix.bundles:org.apache.servicemix.bundles.poi:5.3.0_1
@@ -92,7 +92,7 @@ org.glassfish.hk2.external:aopalliance-repackaged:3.0.6
 org.glassfish.hk2:osgi-resource-locator:1.0.4
 jakarta.inject:jakarta.inject-api:2.0.1.MR
 jakarta.activation:jakarta.activation-api:2.1.4
-jakarta.xml.bind:jakarta.xml.bind-api:4.0.5
+jakarta.xml.bind:jakarta.xml.bind-api:4.0.6
 
 # hk2-locator 3.0.6 imports javassist.util.proxy [3.30,4); the jakartarest library index only has
 # javassist 3.29.2-GA, which is why the locator alone stayed at 3.0.5. javassist.util.proxy has the
