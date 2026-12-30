@@ -31,9 +31,9 @@ import org.eclipse.fennec.codec.metadata.model.codec.SuperTypeSerializationConfi
 import org.eclipse.fennec.codec.metadata.model.codec.TypeInference;
 import org.eclipse.fennec.codec.metadata.model.codec.TypeSerializationConfig;
 import org.eclipse.fennec.codec.metadata.provider.CodecAspectProvider;
+import org.eclipse.fennec.codec.metadata.type.RegisteredPackages;
 import org.eclipse.fennec.emf.osgi.model.metadata.ClassMetadata;
 import org.eclipse.fennec.emf.osgi.model.metadata.FeatureMetadata;
-import org.eclipse.fennec.emf.osgi.model.metadata.MetadataRegistry;
 import org.eclipse.fennec.emf.osgi.model.metadata.PackageMetadata;
 import org.eclipse.fennec.emf.osgi.metadata.MetadataService;
 
@@ -84,11 +84,6 @@ public final class AspectToPropertiesConverter {
 
         Map<String, Object> properties = new HashMap<>();
 
-        MetadataRegistry registry = metadataService.getRegistry();
-        if (registry == null) {
-            return properties;
-        }
-
         // Instance-based annotation config (issue #54 / A.1): keyed by the concrete
         // EClass / EStructuralFeature INSTANCE, never by bare class name. Same-named
         // classes from two package versions sharing one nsURI are distinct instances
@@ -100,7 +95,7 @@ public final class AspectToPropertiesConverter {
         Map<EReference, Map<String, Object>> eReferenceConfig = new HashMap<>();
         Map<EAttribute, Map<String, Object>> eAttributeConfig = new HashMap<>();
 
-        for (PackageMetadata packageMeta : registry.getPackages()) {
+        for (PackageMetadata packageMeta : RegisteredPackages.snapshot(metadataService)) {
             for (ClassMetadata classMeta : packageMeta.getClasses()) {
                 EClass eClass = classMeta.getEClass();
                 if (eClass == null) {

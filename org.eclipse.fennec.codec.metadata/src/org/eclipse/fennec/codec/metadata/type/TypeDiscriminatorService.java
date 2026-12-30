@@ -99,16 +99,19 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
     private final Map<EClass, String> assignedMapIds = new ConcurrentHashMap<>();
 
     /**
-     * The {@link MetadataRegistry} the packages behind these registries were published
-     * through, remembered so a class URI named by a mapping annotation can be resolved
-     * without the global {@link EPackage.Registry#INSTANCE} (issue #207).
+     * Finds the registered versions of an nsURI, so a class URI named by a mapping annotation
+     * can be resolved without the global {@link EPackage.Registry#INSTANCE} (issue #207).
      * <p>
-     * Taken from EMF containment of the {@link PackageMetadata} handed in, so the incremental
-     * {@link MetadataHandler} path picks it up as well as the service-wide scan. All
-     * registrations from one whiteboard share one registry, so a single reference is enough.
+     * Never the live package list of the {@link MetadataRegistry}: this is used at read time,
+     * while other threads register and unregister packages (issue #352). A service built from
+     * a {@link MetadataService} asks that service, a handler-managed one knows its packages
+     * from the callbacks.
      * </p>
      */
-    private volatile MetadataRegistry metadataRegistry;
+    private final Function<String, List<PackageMetadata>> packageLookup;
+
+    /** The packages announced through the {@link MetadataHandler} callbacks, by nsURI. */
+    private final Map<String, List<PackageMetadata>> announcedPackages = new ConcurrentHashMap<>();
 
     /**
      * Cache of per-{@link PackageMetadata} discriminator views (B.6). Each view is a service
@@ -123,7 +126,11 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
      * Creates an empty TypeDiscriminatorService.
      */
     public TypeDiscriminatorService() {
-        // Empty service
+        this.packageLookup = nsURI -> announcedPackages.getOrDefault(nsURI, List.of());
+    }
+
+    private TypeDiscriminatorService(Function<String, List<PackageMetadata>> packageLookup) {
+        this.packageLookup = packageLookup;
     }
 
     /**
@@ -139,27 +146,11 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
     public static TypeDiscriminatorService fromMetadataService(MetadataService metadataService) {
         Objects.requireNonNull(metadataService, "metadataService must not be null");
 
-        TypeDiscriminatorService service = new TypeDiscriminatorService();
-
-        MetadataRegistry registry = metadataService.getRegistry();
-        if (registry != null) {
-            service.metadataRegistry = registry;
-            for (PackageMetadata pkgMetadata : registry.getPackages()) {
-                // Phase 1: register discriminator values from ClassCodecAspect
-                for (ClassMetadata classMetadata : pkgMetadata.getClasses()) {
-                    service.registerFromClassMetadata(classMetadata);
-                }
-
-                // Phase 2: scan raw annotations for fallback config and inline mappings
-                EPackage ePackage = pkgMetadata.getEPackage();
-                if (ePackage != null) {
-                    Function<String, EClass> eClassResolver =
-                            uri -> resolveEClassFromUri(uri, ePackage, pkgMetadata);
-                    service.registerAnnotationMappings(ePackage, eClassResolver);
-                }
-            }
+        TypeDiscriminatorService service =
+                new TypeDiscriminatorService(metadataService::getPackageMetadataVersions);
+        for (PackageMetadata packageMetadata : RegisteredPackages.snapshot(metadataService)) {
+            service.registerPackage(packageMetadata, service.packageLookup);
         }
-
         return service;
     }
 
@@ -180,14 +171,11 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
     public static TypeDiscriminatorService composedFor(MetadataService metadataService,
             Function<String, PackageMetadata> pinnedVersionLookup) {
         Objects.requireNonNull(metadataService, "metadataService must not be null");
-        TypeDiscriminatorService composed = new TypeDiscriminatorService();
-        MetadataRegistry registry = metadataService.getRegistry();
-        if (registry == null) {
-            return composed;
-        }
-        composed.metadataRegistry = registry;
-        for (PackageMetadata pm : selectVersions(registry, pinnedVersionLookup)) {
-            composed.mergePackageView(perPackageView(pm), pm);
+        TypeDiscriminatorService composed =
+                new TypeDiscriminatorService(metadataService::getPackageMetadataVersions);
+        List<PackageMetadata> registered = RegisteredPackages.snapshot(metadataService);
+        for (PackageMetadata pm : selectVersions(registered, pinnedVersionLookup)) {
+            composed.mergePackageView(perPackageView(pm, metadataService), pm);
         }
         return composed;
     }
@@ -195,10 +183,10 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
     /**
      * Selects, per nsURI, the pinned version (if any) or all registered versions.
      */
-    private static List<PackageMetadata> selectVersions(MetadataRegistry registry,
+    private static List<PackageMetadata> selectVersions(List<PackageMetadata> registered,
             Function<String, PackageMetadata> pinnedVersionLookup) {
         Map<String, List<PackageMetadata>> byNsURI = new LinkedHashMap<>();
-        for (PackageMetadata pm : registry.getPackages()) {
+        for (PackageMetadata pm : registered) {
             EPackage ePackage = pm.getEPackage();
             String nsURI = ePackage != null ? ePackage.getNsURI() : null;
             if (nsURI == null) {
@@ -221,11 +209,16 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
 
     /**
      * Returns the cached per-package discriminator view for a PackageMetadata, building it once.
+     * <p>
+     * Building must not take the lock of the metadata service: an unregistration holds that
+     * lock while it evicts from this map. {@code getPackageMetadataVersions} is lock-free.
+     * </p>
      */
-    static TypeDiscriminatorService perPackageView(PackageMetadata packageMetadata) {
+    static TypeDiscriminatorService perPackageView(PackageMetadata packageMetadata,
+            MetadataService metadataService) {
         return PER_PACKAGE_VIEW.computeIfAbsent(packageMetadata, pm -> {
             TypeDiscriminatorService view = new TypeDiscriminatorService();
-            view.onPackageRegistered(pm);
+            view.registerPackage(pm, metadataService::getPackageMetadataVersions);
             return view;
         });
     }
@@ -235,7 +228,6 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
      * collisions (same mapId + value -> different class) as hard errors (B.6 §7.4).
      */
     private void mergePackageView(TypeDiscriminatorService view, PackageMetadata source) {
-        rememberMetadataRegistry(source);
         for (String mapId : view.getMapIds()) {
             TypeDiscriminatorRegistry src = view.getRegistry(mapId);
             if (src == null) {
@@ -286,8 +278,40 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
         if (packageMetadata == null) {
             return;
         }
-        rememberMetadataRegistry(packageMetadata);
+        String nsURI = packageMetadata.getNsURI();
+        if (nsURI != null) {
+            announcedPackages.compute(nsURI, (key, known) -> with(known, packageMetadata));
+        }
+        // A handler added late is replayed the registered packages one by one, and a mapping may
+        // name a class in one that is still to come. The live list is safe to read here, the
+        // callback runs under the write lock of the service. A package that is being registered
+        // is not in the registry yet, then what was announced so far is all there is.
+        registerPackage(packageMetadata, packageMetadata.eContainer() instanceof MetadataRegistry registry
+                ? uri -> registry.getPackages().stream().filter(pm -> uri.equals(pm.getNsURI())).toList()
+                : packageLookup);
+    }
 
+    private static List<PackageMetadata> with(List<PackageMetadata> known, PackageMetadata added) {
+        List<PackageMetadata> result = known == null ? new ArrayList<>() : new ArrayList<>(known);
+        if (!result.contains(added)) {
+            result.add(added);
+        }
+        return List.copyOf(result);
+    }
+
+    private static List<PackageMetadata> without(List<PackageMetadata> known, PackageMetadata removed) {
+        List<PackageMetadata> result = known.stream().filter(pm -> pm != removed).toList();
+        return result.isEmpty() ? null : result;
+    }
+
+    /**
+     * Registers the discriminator mappings of one package.
+     *
+     * @param packageMetadata the package
+     * @param lookup finds the registered versions of an nsURI, for mappings into other packages
+     */
+    private void registerPackage(PackageMetadata packageMetadata,
+            Function<String, List<PackageMetadata>> lookup) {
         // Phase 1: register discriminator values from ClassCodecAspect
         for (ClassMetadata classMetadata : packageMetadata.getClasses()) {
             registerFromClassMetadata(classMetadata);
@@ -297,7 +321,7 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
         EPackage ePackage = packageMetadata.getEPackage();
         if (ePackage != null) {
             Function<String, EClass> eClassResolver =
-                    uri -> resolveEClassFromUri(uri, ePackage, packageMetadata);
+                    uri -> resolveEClassFromUri(uri, ePackage, lookup);
             registerAnnotationMappings(ePackage, eClassResolver);
         }
     }
@@ -388,9 +412,9 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
      * carries the annotation as context.
      * <p>
      * Supports fragment-based URIs (e.g., "http://example.org/1.0#//ClassName"). A URI naming
-     * a class in <b>another</b> package is resolved through the metadata registry the source
-     * {@link PackageMetadata} belongs to — the same registry the discriminator view is being
-     * built from — before the global {@link EPackage.Registry#INSTANCE} is consulted at all.
+     * a class in <b>another</b> package is resolved through the packages the metadata service
+     * knows — the same ones the discriminator view is being built from — before the global
+     * {@link EPackage.Registry#INSTANCE} is consulted at all.
      * </p>
      * <p>
      * The registry is the whole point: a runtime that publishes its models through the
@@ -402,11 +426,11 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
      *
      * @param uriStr the EClass URI named by the annotation
      * @param contextPackage the package carrying the annotation
-     * @param source the metadata of that package, or {@code null} when it is not at hand
+     * @param lookup finds the registered versions of an nsURI
      * @return the resolved EClass, or {@code null} if not found
      */
     private static EClass resolveEClassFromUri(String uriStr, EPackage contextPackage,
-            PackageMetadata source) {
+            Function<String, List<PackageMetadata>> lookup) {
         if (uriStr == null || uriStr.isEmpty()) {
             return null;
         }
@@ -422,7 +446,7 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
                 }
                 String nsUri = uri.trimFragment().toString();
                 // Then the metadata registry this package was published through
-                EClass fromRegistry = findInMetadataRegistry(source, nsUri, className);
+                EClass fromRegistry = findInPackages(lookup, nsUri, className);
                 if (fromRegistry != null) {
                     return fromRegistry;
                 }
@@ -439,17 +463,6 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
             LOGGER.warning("Failed to resolve EClass URI: " + uriStr + " — " + e.getMessage());
         }
         return null;
-    }
-
-    /**
-     * Remembers the {@link MetadataRegistry} a {@link PackageMetadata} was published through,
-     * so mapping URIs can be resolved through it later.
-     */
-    private void rememberMetadataRegistry(PackageMetadata packageMetadata) {
-        if (metadataRegistry == null
-                && packageMetadata.eContainer() instanceof MetadataRegistry registry) {
-            metadataRegistry = registry;
-        }
     }
 
     /**
@@ -470,17 +483,16 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
             if (fromCaller != null) {
                 return fromCaller;
             }
-            return resolveEClassInMetadataRegistry(uri);
+            return resolveRegisteredEClass(uri);
         };
     }
 
     /**
-     * Resolves a full class URI ({@code nsURI#//ClassName}) against the remembered
-     * {@link MetadataRegistry}.
+     * Resolves a full class URI ({@code nsURI#//ClassName}) against the
+     * registered packages.
      */
-    private EClass resolveEClassInMetadataRegistry(String uriStr) {
-        MetadataRegistry registry = metadataRegistry;
-        if (registry == null || uriStr == null || uriStr.isEmpty()) {
+    private EClass resolveRegisteredEClass(String uriStr) {
+        if (uriStr == null || uriStr.isEmpty()) {
             return null;
         }
         URI uri = URI.createURI(uriStr);
@@ -488,39 +500,26 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
         if (fragment == null || !fragment.startsWith("//")) {
             return null;
         }
-        return findInRegistry(registry, uri.trimFragment().toString(), fragment.substring(2));
+        return findInPackages(packageLookup, uri.trimFragment().toString(), fragment.substring(2));
     }
 
     /**
-     * Looks a class up in the {@link MetadataRegistry} containing the given
-     * {@link PackageMetadata} — reachable through EMF containment, so no extra wiring is
-     * needed and the incremental {@link MetadataHandler} path resolves as well as the
-     * service-wide scan.
+     * Looks a class up in the registered versions of an nsURI.
      * <p>
-     * More than one version may be registered for the nsURI. All of them are tried and the
-     * first that carries the class wins: unlike a read, a mapping annotation is resolved once
-     * at registration time and has no load to take a pin from, so there is no version to
-     * prefer. The per-load composed view (B.6) is what scopes the result to a version, and it
-     * rejects a value that ends up mapped to two different classes.
+     * All of them are tried and the first that carries the class wins: unlike a read, a mapping
+     * annotation is resolved once at registration time and has no load to take a pin from, so
+     * there is no version to prefer. The per-load composed view (B.6) is what scopes the result
+     * to a version, and it rejects a value that ends up mapped to two different classes.
      * </p>
      */
-    private static EClass findInMetadataRegistry(PackageMetadata source, String nsUri,
-            String className) {
-        if (source == null || !(source.eContainer() instanceof MetadataRegistry registry)) {
-            return null;
-        }
-        return findInRegistry(registry, nsUri, className);
-    }
-
-    /** The registry scan both lookups share. */
-    private static EClass findInRegistry(MetadataRegistry registry, String nsUri,
+    private static EClass findInPackages(Function<String, List<PackageMetadata>> lookup, String nsUri,
             String className) {
         if (nsUri == null) {
             return null;
         }
-        for (PackageMetadata candidate : registry.getPackages()) {
+        for (PackageMetadata candidate : lookup.apply(nsUri)) {
             EPackage ePackage = candidate.getEPackage();
-            if (ePackage == null || !nsUri.equals(ePackage.getNsURI())) {
+            if (ePackage == null) {
                 continue;
             }
             if (ePackage.getEClassifier(className) instanceof EClass eClass) {
@@ -1193,6 +1192,10 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
         // deployment, and a re-registered package is served the view of its predecessor
         // (issue #81)
         PER_PACKAGE_VIEW.remove(packageMetadata);
+        String nsURI = packageMetadata.getNsURI();
+        if (nsURI != null) {
+            announcedPackages.computeIfPresent(nsURI, (key, known) -> without(known, packageMetadata));
+        }
         for (ClassMetadata classMetadata : packageMetadata.getClasses()) {
             unregisterClass(classMetadata);
         }
