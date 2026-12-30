@@ -4,13 +4,22 @@ This document provides context for continuing codec development across sessions.
 
 **Last Updated:** 2026-12-30
 
+**Session Summary (2026-12-30, issue#354-355-allof-aspects) — `allOf` warnings (#354), aspect lists (#355):**
+
+- #354: `allOf: [{$ref: X}, {nullable: true}]` on a property or body is `X` now. That was all 5 OpenAI warnings.
+  The 20 GitHub ones refine an object and stay `EJavaObject` with a warning (spec 22 §4);
+  `OasLargeDescriptionsTest` expects exactly these, the corpus is pinned.
+- #355: published aspects are read with `CodecAspectProvider.codecAspect(service, eClass|feature, type)`, which
+  takes the read lock. The variant with a list is only for handler callbacks.
+- `perPackageView` builds outside `PER_PACKAGE_VIEW` (lock order: service, then map) and caches a view only
+  while its package is registered.
+- Open: CI does not download the OpenAPI corpus, so `OasLargeDescriptionsTest` only runs locally.
+
 **Session Summary (2026-12-30, issue#352-registry-snapshot) — registry race (#352), #343, micro updates:**
 
 - #352: `MetadataRegistry.getPackages()` is the live list; iterating it raced with package registration.
   `RegisteredPackages.snapshot(service)` copies it under the lock of the service (`MetadataService.update`).
   Four readers were affected: `AspectToPropertiesConverter` and three in `TypeDiscriminatorService`.
-- Never call `snapshot` inside `PER_PACKAGE_VIEW.computeIfAbsent`: an unregistration holds the service lock
-  while it evicts from that map - deadlock. Lookups there use the lock-free `getPackageMetadataVersions`.
 - A handler-managed `TypeDiscriminatorService` now resolves classes of other packages. It never learned the
   registry before, because handlers run before a package is published.
 - `RegisteredPackages` is in `metadata.type` because `metadata.util` is not exported. Unit tests do not notice
@@ -18,9 +27,6 @@ This document provides context for continuing codec development across sessions.
 - #343 (examples and TCK not published) had missed the merge of PR #342 and is in this branch.
 - The seven micro updates of the bnd update report of 2026-12-29. Run `assemble` before `resolve`, otherwise it
   fails on `must.not.resolve`.
-- Open: `OasLargeDescriptionsTest` fails 4 tests on `snapshot` as well, with `allOf` warnings (#346 suspected).
-  It is skipped unless `fetchOpenApiCorpus` has run, so CI stays green.
-- Open: aspect lists are still read without the lock; `MetadataService.update` can change them concurrently.
 - Open: minor updates outside the policy: bson 5.17.0, felix.framework 8.1.0, org.eclipse.osgi 3.25.0.
 
 **Session Summary (2026-12-07, dependency_update) — the codec library index brought up to date:**
