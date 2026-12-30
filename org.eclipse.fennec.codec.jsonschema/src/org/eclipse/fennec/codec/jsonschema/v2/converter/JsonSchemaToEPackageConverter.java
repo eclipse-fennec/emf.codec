@@ -1088,33 +1088,54 @@ public class JsonSchemaToEPackageConverter {
 	}
 
 	/**
-	 * {@code allOf} of a single {@code $ref}, with only annotations around it and in it: the {@code $ref}
-	 * with those annotations. This is how OpenAPI 3.0 gives a reference a description or {@code nullable}
-	 * (a {@code $ref} has no siblings there). Anything else is returned as is (issue #346).
+	 * {@code allOf} of a single {@code $ref}, with only annotations around it, in it and in other members:
+	 * the {@code $ref} with those annotations. This is how OpenAPI 3.0 gives a reference a description or
+	 * {@code nullable} (a {@code $ref} has no siblings there), also as
+	 * {@code allOf: [{$ref: X}, {nullable: true}]}. Anything else is returned as is (issues #346, #354).
 	 */
 	public static JsonNode unwrapSingleRefAllOf(JsonNode schemaNode) {
 		JsonNode allOf = schemaNode.get("allOf");
-		if (allOf == null || !allOf.isArray() || allOf.size() != 1 || !(allOf.get(0) instanceof ObjectNode member)
-				|| !member.has("$ref")) {
+		if (allOf == null || !allOf.isArray() || !hasOnlyAnnotationsBeside(schemaNode, "allOf")) {
 			return schemaNode;
 		}
-		for (String key : schemaNode.propertyNames()) {
-			if (!key.equals("allOf") && !UNION_ANNOTATIONS.contains(key)) {
+		ObjectNode reference = null;
+		for (JsonNode element : allOf) {
+			if (!(element instanceof ObjectNode member) || !hasOnlyAnnotationsBeside(member, "$ref")) {
 				return schemaNode;
 			}
-		}
-		for (String key : member.propertyNames()) {
-			if (!key.equals("$ref") && !UNION_ANNOTATIONS.contains(key)) {
-				return schemaNode;
+			if (member.has("$ref")) {
+				if (reference != null) {
+					return schemaNode;
+				}
+				reference = member;
 			}
 		}
-		ObjectNode merged = member.deepCopy();
+		if (reference == null) {
+			return schemaNode;
+		}
+		// the closer to the property, the stronger: other members, the $ref member, around the allOf
+		ObjectNode merged = reference.objectNode();
+		for (JsonNode member : allOf) {
+			if (member != reference) {
+				merged.setAll((ObjectNode) member);
+			}
+		}
+		merged.setAll(reference);
 		for (String key : schemaNode.propertyNames()) {
 			if (!key.equals("allOf")) {
 				merged.set(key, schemaNode.get(key));
 			}
 		}
 		return merged;
+	}
+
+	private static boolean hasOnlyAnnotationsBeside(JsonNode node, String keyword) {
+		for (String key : node.propertyNames()) {
+			if (!key.equals(keyword) && !UNION_ANNOTATIONS.contains(key)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**

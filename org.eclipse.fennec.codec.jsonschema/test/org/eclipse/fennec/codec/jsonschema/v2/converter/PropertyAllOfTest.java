@@ -57,6 +57,7 @@ class PropertyAllOfTest {
 			      "direct": {"type": "array", "items": {"$ref": "#/components/schemas/Pet"}},
 			      "single": {"allOf": [{"$ref": "#/components/schemas/Pet"}]},
 			      "described": {"allOf": [{"$ref": "#/components/schemas/Pet"}], "description": "the pet", "nullable": true},
+			      "nullableMember": {"allOf": [{"$ref": "#/components/schemas/Pet"}, {"nullable": true}]},
 			      "color": {"allOf": [{"$ref": "#/components/schemas/Color"}]},
 			      "two": {"allOf": [{"$ref": "#/components/schemas/Pet"}, {"$ref": "#/components/schemas/Color"}]},
 			      "constrained": {"allOf": [{"$ref": "#/components/schemas/Pet"}], "minProperties": 1}
@@ -100,6 +101,17 @@ class PropertyAllOfTest {
 	}
 
 	@Test
+	@DisplayName("a member with only annotations belongs to the feature as well (#354)")
+	void annotationsInAnotherMember() {
+		EPackage ePackage = convert(definitions());
+		EClass answer = (EClass) ePackage.getEClassifier("Answer");
+
+		EReference reference = assertInstanceOf(EReference.class, answer.getEStructuralFeature("nullableMember"));
+		assertSame(ePackage.getEClassifier("Pet"), reference.getEType());
+		assertTrue(reference.isUnsettable(), "nullable: true");
+	}
+
+	@Test
 	@DisplayName("a single $ref to an enum in allOf is an attribute of that enum")
 	void singleRefToEnum() {
 		EPackage ePackage = convert(definitions());
@@ -134,7 +146,14 @@ class PropertyAllOfTest {
 		JsonNode unwrapped = JsonSchemaToEPackageConverter.unwrapSingleRefAllOf(single);
 		assertEquals(MAPPER.readTree("{\"$ref\":\"#/a\",\"description\":\"d\"}"), unwrapped);
 
-		for (String other : List.of("{\"allOf\":[{\"$ref\":\"#/a\"},{\"$ref\":\"#/b\"}]}",
+		JsonNode members = MAPPER.readTree(
+				"{\"allOf\":[{\"description\":\"m\",\"nullable\":true},{\"$ref\":\"#/a\"}],\"description\":\"d\"}");
+		assertEquals(MAPPER.readTree("{\"$ref\":\"#/a\",\"nullable\":true,\"description\":\"d\"}"),
+				JsonSchemaToEPackageConverter.unwrapSingleRefAllOf(members));
+
+		for (String other : List.of("{\"allOf\":[{\"$ref\":\"#/a\"},{\"type\":\"object\"}]}",
+				"{\"allOf\":[{\"nullable\":true}]}", "{\"allOf\":[{\"$ref\":\"#/a\"},true]}",
+				"{\"allOf\":[{\"$ref\":\"#/a\"},{\"$ref\":\"#/b\"}]}",
 				"{\"allOf\":[{\"$ref\":\"#/a\"}],\"properties\":{}}",
 				"{\"allOf\":[{\"type\":\"string\"}]}",
 				"{\"allOf\":[{\"$ref\":\"#/a\",\"required\":[\"x\"]}]}",

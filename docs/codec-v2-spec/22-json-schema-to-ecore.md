@@ -107,7 +107,7 @@ title), annotation `rootClass=true`.
 | `oneOf` otherwise | containment of an artificial union class (§3 rules 4, 5) |
 | `anyOf` with a `$ref` branch | containment `EReference`, typed after the supertypes are resolved |
 | `anyOf` without `$ref` | `EAttribute` `EJavaObject`, the alternatives as annotation |
-| `allOf` of a single `$ref`, only annotations (`description`, `nullable`, ...) around it and in it | the feature of that `$ref`, with the annotations (#346) - OpenAPI 3.0 cannot give a `$ref` siblings |
+| `allOf` of a single `$ref`, only annotations (`description`, `nullable`, ...) around it, in it and in further members, e.g. `[{$ref: X}, {nullable: true}]` | the feature of that `$ref`, with the annotations (#346, #354) - OpenAPI 3.0 cannot give a `$ref` siblings. The same annotation twice: around the `allOf` wins, then the `$ref` member |
 | `allOf` otherwise (no `type`) | `EAttribute` `EJavaObject`, and a diagnostic `UNTYPED_FEATURE` naming `<Class>/<property>` |
 | `const` | the feature of the const's type, annotation `const` |
 | no type information | `EAttribute` `EJavaObject`, annotation `noTypeInfo` |
