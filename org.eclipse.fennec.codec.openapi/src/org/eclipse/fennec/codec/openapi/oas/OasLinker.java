@@ -143,12 +143,12 @@ final class OasLinker {
 		}
 	}
 
-	/** The $ref of a schema, also of an allOf of a single $ref (#346). */
+	/** The $ref of a schema, also of an allOf of a single $ref (#346, #354). */
 	private static String ref(Schema schema) {
 		if (schema.getRef() != null) {
 			return schema.getRef();
 		}
-		return schema.getAllOf().size() == 1 && schema.getAllOf().get(0).getRef() != null
+		return schema.getAllOf().stream().anyMatch(member -> member.getRef() != null)
 				? OasSchemas.singleRefOfAllOf(schema)
 				: null;
 	}

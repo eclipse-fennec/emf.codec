@@ -530,6 +530,11 @@ class OasReadTest {
 				          content:
 				            application/json:
 				              schema: { type: array, items: { allOf: [ { $ref: '#/components/schemas/Pet' } ] } }
+				        '204':
+				          description: nullable member
+				          content:
+				            application/json:
+				              schema: { allOf: [ { $ref: '#/components/schemas/Pet' }, { nullable: true } ] }
 				        '203':
 				          description: untyped
 				          content:
@@ -572,6 +577,7 @@ class OasReadTest {
 
 			assertSame(pet, content(api, "201").getSchema().getClassifier());
 			assertSame(pet, content(api, "202").getSchema().getClassifier());
+			assertSame(pet, content(api, "204").getSchema().getClassifier(), "a member with only annotations (#354)");
 		}
 
 		@Test

@@ -51,8 +51,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /**
- * The large real-world descriptions load into the oas model without errors and warnings, every
+ * The large real-world descriptions load into the oas model without errors, every
  * schema of a request or response linked to its classifier (issues #298, #301, #302, #304).
+ * The only warnings are the properties whose {@code allOf} refines an object: no single classifier
+ * expresses that (spec 22 §4, issue #354). The corpus is pinned, so their number is known.
  * Skipped while {@code fetchOpenApiCorpus} has not downloaded them.
  */
 @DisplayName("oas model: large descriptions")
@@ -64,10 +66,11 @@ class OasLargeDescriptionsTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@CsvSource({ "openai-openapi.yaml, 3.1, OpenAI API, 200", "github-api.next.yaml, 3.1, GitHub v3 REST API, 800",
-			"github-api.2022-11-28.json, 3.0, GitHub v3 REST API, 800" })
-	@DisplayName("loads clean, every media type schema typed")
-	void loadsClean(String file, String version, String title, int minPaths) throws IOException {
+	@CsvSource({ "openai-openapi.yaml, 3.1, OpenAI API, 200, 0",
+			"github-api.next.yaml, 3.1, GitHub v3 REST API, 800, 20",
+			"github-api.2022-11-28.json, 3.0, GitHub v3 REST API, 800, 20" })
+	@DisplayName("loads without errors, every media type schema typed")
+	void loads(String file, String version, String title, int minPaths, int untyped) throws IOException {
 		Path path = Path.of("test-data/external").resolve(file);
 		assumeTrue(Files.exists(path), "missing " + path + " - run fetchOpenApiCorpus");
 		Resource resource = new OasResourceFactoryImpl(OasVersion.of(version),
@@ -79,7 +82,7 @@ class OasLargeDescriptionsTest {
 		}
 
 		assertTrue(resource.getErrors().isEmpty(), resource.getErrors().toString());
-		assertTrue(resource.getWarnings().isEmpty(), resource.getWarnings().toString());
+		assertUntypedAllOf(untyped, resource);
 		OpenAPI api = (OpenAPI) resource.getContents().get(0);
 		assertEquals(title, api.getInfo().getTitle());
 		assertTrue(api.getPaths().size() >= minPaths, "paths: " + api.getPaths().size());
@@ -127,7 +130,7 @@ class OasLargeDescriptionsTest {
 		Resource v31 = new OasResourceFactoryImpl(OasVersion.V3_1, null).createResource(URI.createURI("test://v31.json"));
 		v31.load(new ByteArrayInputStream(bytes.toByteArray()), Map.of(CodecResource.CODEC_ROOT_TYPE, OasPackage.Literals.OPEN_API));
 		assertTrue(v31.getErrors().isEmpty(), v31.getErrors().toString());
-		assertTrue(v31.getWarnings().isEmpty(), v31.getWarnings().toString());
+		assertUntypedAllOf(20, v31);
 		EPackage before = api30.getComponents().getSchemasPackage();
 		EPackage after = ((OpenAPI) v31.getContents().get(0)).getComponents().getSchemasPackage();
 		List<String> expected = shape(before);
@@ -138,6 +141,12 @@ class OasLargeDescriptionsTest {
 		expected.forEach(added::remove);
 		assertEquals(List.of(), lost, () -> "added: " + added);
 		assertEquals(List.of(), added);
+	}
+
+	private static void assertUntypedAllOf(int expected, Resource resource) {
+		List<String> warnings = resource.getWarnings().stream().map(Resource.Diagnostic::getMessage).toList();
+		assertEquals(List.of(), warnings.stream().filter(w -> !w.contains("this 'allOf' cannot be mapped")).toList());
+		assertEquals(expected, warnings.size(), warnings.toString());
 	}
 
 	/**
