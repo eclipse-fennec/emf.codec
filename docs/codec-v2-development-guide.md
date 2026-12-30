@@ -4,6 +4,11 @@ This document provides context for continuing codec development across sessions.
 
 **Last Updated:** 2026-12-30
 
+**Session Summary (2026-12-30, chore/docs-site-vite-6) — docs site on vite 6:**
+
+- `docs-site/package.json` overrides `vite` to `^6.4.6`: VitePress 1.6.4 asks for vite 5, which gets no more
+  security fixes. Remove the override once VitePress 2 is stable. Affects the docs site only, not the codec.
+
 **Session Summary (2026-12-30, issue#354-355-allof-aspects) — `allOf` warnings (#354), aspect lists (#355):**
 
 - #354: `allOf: [{$ref: X}, {nullable: true}]` on a property or body is `X` now. That was all 5 OpenAI warnings.
