@@ -105,7 +105,7 @@ public final class AspectToPropertiesConverter {
                 // Class-level aspect properties (type/id/supertype/discriminator).
                 Map<String, Object> classProps = new HashMap<>();
                 ClassCodecAspect classAspect =
-                        CodecAspectProvider.codecAspect(classMeta.getAspects(), ClassCodecAspect.class);
+                        CodecAspectProvider.codecAspect(metadataService, eClass, ClassCodecAspect.class);
                 if (classAspect != null) {
                     extractClassAspectProperties(classAspect, classProps);
                 }
@@ -123,15 +123,12 @@ public final class AspectToPropertiesConverter {
                     Map<String, Object> featureProps = new HashMap<>();
 
                     FeatureCodecAspect featureAspect =
-                            CodecAspectProvider.codecAspect(featureMeta.getAspects(), FeatureCodecAspect.class);
+                            CodecAspectProvider.codecAspect(metadataService, feature, FeatureCodecAspect.class);
                     if (featureAspect != null) {
                         extractFeatureAspectProperties(featureAspect, featureProps);
                     }
 
-                    // Also check for ReferenceCodecAspect
-                    ReferenceCodecAspect refAspect =
-                            CodecAspectProvider.codecAspect(featureMeta.getAspects(), ReferenceCodecAspect.class);
-                    if (refAspect != null) {
+                    if (featureAspect instanceof ReferenceCodecAspect refAspect) {
                         extractReferenceAspectProperties(refAspect, featureProps);
                     }
 

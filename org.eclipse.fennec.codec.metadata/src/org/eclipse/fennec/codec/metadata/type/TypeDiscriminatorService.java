@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -35,6 +36,7 @@ import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.fennec.codec.metadata.model.codec.ClassCodecAspect;
 import org.eclipse.fennec.codec.metadata.model.codec.FallbackStrategy;
+import org.eclipse.fennec.codec.metadata.provider.CodecAspectProvider;
 import org.eclipse.fennec.emf.osgi.metadata.MetadataHandler;
 import org.eclipse.fennec.emf.osgi.metadata.MetadataService;
 import org.eclipse.fennec.emf.osgi.model.metadata.ClassMetadata;
@@ -149,7 +151,7 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
         TypeDiscriminatorService service =
                 new TypeDiscriminatorService(metadataService::getPackageMetadataVersions);
         for (PackageMetadata packageMetadata : RegisteredPackages.snapshot(metadataService)) {
-            service.registerPackage(packageMetadata, service.packageLookup);
+            service.registerPackage(packageMetadata, metadataService);
         }
         return service;
     }
@@ -210,17 +212,27 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
     /**
      * Returns the cached per-package discriminator view for a PackageMetadata, building it once.
      * <p>
-     * Building must not take the lock of the metadata service: an unregistration holds that
-     * lock while it evicts from this map. {@code getPackageMetadataVersions} is lock-free.
+     * Lock order: the lock of the metadata service first, then this map. An unregistration
+     * evicts from the map with that lock held, so the view, which reads aspects under it, must
+     * not be built inside the map (issue #355). It is cached only while the package is
+     * registered, otherwise nothing would evict it again.
      * </p>
      */
     static TypeDiscriminatorService perPackageView(PackageMetadata packageMetadata,
             MetadataService metadataService) {
-        return PER_PACKAGE_VIEW.computeIfAbsent(packageMetadata, pm -> {
-            TypeDiscriminatorService view = new TypeDiscriminatorService();
-            view.registerPackage(pm, metadataService::getPackageMetadataVersions);
-            return view;
+        TypeDiscriminatorService cached = PER_PACKAGE_VIEW.get(packageMetadata);
+        if (cached != null) {
+            return cached;
+        }
+        TypeDiscriminatorService view = new TypeDiscriminatorService();
+        view.registerPackage(packageMetadata, metadataService);
+        metadataService.update(() -> {
+            if (metadataService.getPackageMetadataByFingerprint(packageMetadata.getModelFingerprint())
+                    .filter(registered -> registered == packageMetadata).isPresent()) {
+                PER_PACKAGE_VIEW.putIfAbsent(packageMetadata, view);
+            }
         });
+        return PER_PACKAGE_VIEW.getOrDefault(packageMetadata, view);
     }
 
     /**
@@ -288,7 +300,7 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
         // is not in the registry yet, then what was announced so far is all there is.
         registerPackage(packageMetadata, packageMetadata.eContainer() instanceof MetadataRegistry registry
                 ? uri -> registry.getPackages().stream().filter(pm -> uri.equals(pm.getNsURI())).toList()
-                : packageLookup);
+                : packageLookup, TypeDiscriminatorService::classAspect);
     }
 
     private static List<PackageMetadata> with(List<PackageMetadata> known, PackageMetadata added) {
@@ -304,17 +316,25 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
         return result.isEmpty() ? null : result;
     }
 
+    /** Registers the discriminator mappings of a package published by the service. */
+    private void registerPackage(PackageMetadata packageMetadata, MetadataService metadataService) {
+        registerPackage(packageMetadata, metadataService::getPackageMetadataVersions,
+                classMetadata -> CodecAspectProvider.codecAspect(metadataService, classMetadata.getEClass(),
+                        ClassCodecAspect.class));
+    }
+
     /**
      * Registers the discriminator mappings of one package.
      *
      * @param packageMetadata the package
      * @param lookup finds the registered versions of an nsURI, for mappings into other packages
+     * @param aspects finds the codec aspect of a class, {@code null} if it has none
      */
     private void registerPackage(PackageMetadata packageMetadata,
-            Function<String, List<PackageMetadata>> lookup) {
+            Function<String, List<PackageMetadata>> lookup, Function<ClassMetadata, ClassCodecAspect> aspects) {
         // Phase 1: register discriminator values from ClassCodecAspect
         for (ClassMetadata classMetadata : packageMetadata.getClasses()) {
-            registerFromClassMetadata(classMetadata);
+            registerFromClassMetadata(classMetadata, aspects);
         }
 
         // Phase 2: scan raw annotations for fallback config and inline mappings
@@ -545,18 +565,28 @@ public class TypeDiscriminatorService implements MetadataHandler, TypeDiscrimina
      */
     public void registerFromClassMetadata(ClassMetadata classMetadata) {
         Objects.requireNonNull(classMetadata, "classMetadata must not be null");
+        registerFromClassMetadata(classMetadata, TypeDiscriminatorService::classAspect);
+    }
 
+    /** Iterates the live aspect list: only for metadata no other thread changes meanwhile. */
+    private static ClassCodecAspect classAspect(ClassMetadata classMetadata) {
+        return classMetadata.getAspects().stream()
+                .map(entry -> entry.getContent())
+                .filter(ClassCodecAspect.class::isInstance)
+                .map(ClassCodecAspect.class::cast)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private void registerFromClassMetadata(ClassMetadata classMetadata,
+            Function<ClassMetadata, ClassCodecAspect> aspects) {
         EClass eClass = classMetadata.getEClass();
         if (eClass == null) {
             return;
         }
 
         // Extract discriminator from the ClassCodecAspect carried by an AspectEntry
-        classMetadata.getAspects().stream()
-                .map(entry -> entry.getContent())
-                .filter(ClassCodecAspect.class::isInstance)
-                .map(ClassCodecAspect.class::cast)
-                .findFirst()
+        Optional.ofNullable(aspects.apply(classMetadata))
                 .ifPresent(aspect -> {
                     String discriminator = aspect.getDiscriminatorValue();
                     if (discriminator != null && !discriminator.isEmpty()) {
