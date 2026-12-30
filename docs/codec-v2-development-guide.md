@@ -2,7 +2,26 @@
 
 This document provides context for continuing codec development across sessions. It captures the goals, current state, and links to detailed architecture documentation.
 
-**Last Updated:** 2026-12-07
+**Last Updated:** 2026-12-30
+
+**Session Summary (2026-12-30, issue#352-registry-snapshot) — registry race (#352), #343, micro updates:**
+
+- #352: `MetadataRegistry.getPackages()` is the live list; iterating it raced with package registration.
+  `RegisteredPackages.snapshot(service)` copies it under the lock of the service (`MetadataService.update`).
+  Four readers were affected: `AspectToPropertiesConverter` and three in `TypeDiscriminatorService`.
+- Never call `snapshot` inside `PER_PACKAGE_VIEW.computeIfAbsent`: an unregistration holds the service lock
+  while it evicts from that map - deadlock. Lookups there use the lock-free `getPackageMetadataVersions`.
+- A handler-managed `TypeDiscriminatorService` now resolves classes of other packages. It never learned the
+  registry before, because handlers run before a package is published.
+- `RegisteredPackages` is in `metadata.type` because `metadata.util` is not exported. Unit tests do not notice
+  such a mistake, only resolve and testOSGi do.
+- #343 (examples and TCK not published) had missed the merge of PR #342 and is in this branch.
+- The seven micro updates of the bnd update report of 2026-12-29. Run `assemble` before `resolve`, otherwise it
+  fails on `must.not.resolve`.
+- Open: `OasLargeDescriptionsTest` fails 4 tests on `snapshot` as well, with `allOf` warnings (#346 suspected).
+  It is skipped unless `fetchOpenApiCorpus` has run, so CI stays green.
+- Open: aspect lists are still read without the lock; `MetadataService.update` can change them concurrently.
+- Open: minor updates outside the policy: bson 5.17.0, felix.framework 8.1.0, org.eclipse.osgi 3.25.0.
 
 **Session Summary (2026-12-07, dependency_update) — the codec library index brought up to date:**
 
